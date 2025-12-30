@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>AKTIVITAS AMARTHA KALIMANTAN TIMUR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+
+<style>
+body{
+  font-family:'Segoe UI',Arial,sans-serif;
+  background:linear-gradient(135deg,#e9d5ff,#c4b5fd);
+  margin:0;padding:20px;
+}
+.container{max-width:420px;margin:auto}
+.card{
+  background:#fff;padding:22px;border-radius:16px;
+  box-shadow:0 10px 25px rgba(0,0,0,.15);
+}
+h1{
+  font-family:'Poppins',sans-serif;
+  font-size:18px;text-align:center;color:#6d28d9;
+}
+.subtitle{text-align:center;font-size:12px;color:#6b7280;margin-bottom:20px}
+label{font-size:12px;color:#555;margin-top:12px;display:block}
+input,textarea,select{
+  width:100%;padding:10px;margin-top:6px;
+  border:1px solid #ddd;border-radius:8px;font-size:14px;
+}
+textarea{resize:none;height:80px}
+input.invalid{
+  border:2px solid #dc2626;
+  background:#fee2e2;
+}
+.error-text{
+  font-size:12px;
+  color:#dc2626;
+  margin-top:4px;
+  display:none;
+}
+.btn{
+  width:100%;margin-top:12px;
+  background:#7c3aed;color:#fff;
+  padding:12px;border:0;border-radius:10px;
+}
+.btn:disabled{
+  background:#c4b5fd;
+  cursor:not-allowed;
+}
+.btn.secondary{background:#9333ea}
+video,.thumb{width:100%;margin-top:12px;border-radius:12px}
+#status{text-align:center;margin-top:12px;font-weight:600;font-size:13px}
+
+#loadingOverlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.45);
+  display:none;align-items:center;justify-content:center;
+  z-index:9999;
+}
+#loadingOverlay div{
+  background:#fff;padding:20px 25px;border-radius:10px;
+}
+</style>
+</head>
+<body>
+
+<div id="loadingOverlay"><div>⏳ Mengirim data...</div></div>
+
+<div class="container">
+<div class="card">
+
+<h1>AKTIVITAS AMARTHA KALIMANTAN TIMUR</h1>
+<div class="subtitle">by Satria Hafizhuddin</div>
+
+<form id="form">
+
+<label>Tanggal</label>
+<input type="date" id="tanggal" required>
+
+<label>Nama</label>
+<input type="text" id="nama" list="listNama" autocomplete="off" required>
+<datalist id="listNama"></datalist>
+<div id="namaError" class="error-text">❌ Nama Karyawan Invalid</div>
+
+<label>Cabang</label>
+<select id="cabang" required>
+  <option value="">Pilih Cabang</option>
+</select>
+
+<label>Area</label>
+<select id="area" required>
+  <option value="">Pilih Area</option>
+</select>
+
+<label>Jenis Aktivitas</label>
+<select id="aktivitas" required>
+  <option value="">Pilih Aktivitas</option>
+</select>
+
+<label>Keterangan</label>
+<textarea id="keterangan" required></textarea>
+
+<video id="video" autoplay playsinline></video>
+<img id="preview" class="thumb">
+
+<button type="button" class="btn secondary" id="switchCamera">🔄 Putar Kamera</button>
+<button type="button" class="btn" id="takePhoto">📸 Ambil Foto</button>
+<button type="submit" class="btn" id="submitBtn" disabled>✅ KIRIM DATA</button>
+
+<span id="status"></span>
+
+</form>
+</div>
+</div>
+
+<script>
+const SCRIPT_URL =
+"https://script.google.com/macros/s/AKfycby49KdivV8kbu-xcDxaFhdA4-WJ3ezTcV9RwRt6Dm3dmWRfkppzapPJjuaUKm-5500I/exec";
+
+const SHEET_URL =
+"https://docs.google.com/spreadsheets/d/1iirJhQxUAbwD3UaIk3OSilwgMdGE2543yK15sFkxVlM/export?format=csv&gid=1897746957";
+
+tanggal.value=new Date().toISOString().slice(0,10);
+
+let namaList=[];
+let aktivitasMap={}; // 🔹 AKTIVITAS -> KETERANGAN
+let stream=null,capturedBlob=null,gpsLink="",useFrontCamera=false;
+
+// ================= LOAD DATA =================
+fetch(SHEET_URL)
+.then(r=>r.text())
+.then(csv=>{
+  csv.split("\n").slice(1).forEach(row=>{
+    const cols = row.split(",").map(x=>x.replace(/"/g,"").trim());
+
+    const namaVal = cols[0]; // A
+    const cabangVal = cols[1]; // B
+    const areaVal = cols[2]; // C
+    const aktivitasVal = cols[3]; // D
+    const keteranganVal = cols[4]; // E
+
+    if(namaVal){
+      namaList.push(namaVal);
+      listNama.innerHTML+=`<option value="${namaVal}">`;
+    }
+
+    if(cabangVal && ![...cabang.options].some(o=>o.value===cabangVal)){
+      cabang.innerHTML+=`<option>${cabangVal}</option>`;
+    }
+
+    if(areaVal && ![...area.options].some(o=>o.value===areaVal)){
+      area.innerHTML+=`<option>${areaVal}</option>`;
+    }
+
+    if(aktivitasVal){
+      if(![...aktivitas.options].some(o=>o.value===aktivitasVal)){
+        aktivitas.innerHTML+=`<option>${aktivitasVal}</option>`;
+      }
+      if(keteranganVal){
+        aktivitasMap[aktivitasVal]=keteranganVal;
+      }
+    }
+  });
+});
+
+// ================= AUTO ISI KETERANGAN =================
+aktivitas.addEventListener("change",()=>{
+  if(aktivitasMap[aktivitas.value]){
+    keterangan.value = aktivitasMap[aktivitas.value];
+  }
+  validateForm();
+});
+
+// ================= VALIDASI FORM =================
+function validateForm(){
+  const namaValid = namaList.includes(nama.value.trim());
+  const lengkap =
+    namaValid &&
+    cabang.value &&
+    area.value &&
+    aktivitas.value &&
+    keterangan.value.trim() !== "" &&
+    capturedBlob &&
+    gpsLink;
+
+  submitBtn.disabled = !lengkap;
+
+  if(!namaValid){
+    nama.classList.add("invalid");
+    namaError.style.display="block";
+    status.textContent="❌ Masukkan Nama Karyawan yang Benar";
+  }else{
+    nama.classList.remove("invalid");
+    namaError.style.display="none";
+    status.textContent="";
+  }
+
+  if(!capturedBlob || !gpsLink){
+    status.textContent="❌ Ambil Foto & Lokasi terlebih dahulu";
+  }
+}
+
+["input","change"].forEach(evt=>{
+  nama.addEventListener(evt,validateForm);
+  cabang.addEventListener(evt,validateForm);
+  area.addEventListener(evt,validateForm);
+  aktivitas.addEventListener(evt,validateForm);
+  keterangan.addEventListener(evt,validateForm);
+});
+
+// ================= CAMERA =================
+async function startCamera(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:{facingMode:useFrontCamera?"user":"environment"},audio:false
+  });
+  video.srcObject=stream;
+  video.style.transform = useFrontCamera ? "scaleX(-1)" : "scaleX(1)";
+}
+startCamera();
+
+switchCamera.onclick=()=>{
+  useFrontCamera=!useFrontCamera;
+  startCamera();
+};
+
+// ================= FOTO & GPS =================
+takePhoto.onclick=()=>{
+  navigator.geolocation.getCurrentPosition(p=>{
+    gpsLink=`https://www.google.com/maps?q=${p.coords.latitude},${p.coords.longitude}`;
+    validateForm();
+  });
+
+  const c=document.createElement("canvas");
+  c.width=video.videoWidth;
+  c.height=video.videoHeight;
+  const ctx=c.getContext("2d");
+
+  if(useFrontCamera){
+    ctx.translate(c.width,0);
+    ctx.scale(-1,1);
+  }
+
+  ctx.drawImage(video,0,0,c.width,c.height);
+
+  c.toBlob(b=>{
+    capturedBlob=b;
+    preview.src=URL.createObjectURL(b);
+    validateForm();
+  },"image/jpeg",1);
+};
+
+// ================= SUBMIT =================
+form.addEventListener("submit",e=>{
+  e.preventDefault();
+  if(submitBtn.disabled) return;
+
+  loadingOverlay.style.display="flex";
+
+  const fd=new FormData();
+  ["tanggal","nama","cabang","area","aktivitas","keterangan"]
+    .forEach(i=>fd.append(i,document.getElementById(i).value));
+  fd.append("linkmaps",gpsLink);
+
+  const r=new FileReader();
+  r.onload=()=>{fd.append("photo",r.result);send(fd);}
+  r.readAsDataURL(capturedBlob);
+});
+
+async function send(fd){
+  try{
+    await fetch(SCRIPT_URL,{method:"POST",body:fd});
+    status.textContent="✅ Data berhasil dikirim";
+    form.reset();
+    submitBtn.disabled=true;
+    preview.src="";
+    capturedBlob=null;
+    gpsLink="";
+    tanggal.value=new Date().toISOString().slice(0,10);
+  }catch{
+    status.textContent="❌ Gagal mengirim data";
+  }
+  loadingOverlay.style.display="none";
+}
+</script>
+
+</body>
+</html>
